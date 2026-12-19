@@ -13,15 +13,22 @@
 </head>
 <body>
 <header><h1>すしくじ</h1><button id="toggleView" type="button">メニュー管理</button></header>
-<nav id="chains" class="chips"></nav>
-<p id="note" class="muted"></p>
+<div id="shop">
+  <nav id="chains" class="chips"></nav>
+  <p id="note" class="muted"></p>
+</div>
 
-<main id="drawView">
+<main id="condView">
   <section><h2>カテゴリ（未選択はすべて）</h2><div id="cats" class="chips"></div></section>
-  <section><h2>価格の上限</h2><div id="prices" class="chips"></div></section>
+  <section><h2>価格の上限（未選択は指定なし）</h2><div id="prices" class="chips"></div></section>
+  <button id="next" type="button" class="primary big">抽選画面へ</button>
+  <p id="count" class="muted center"></p>
+</main>
+
+<main id="spinView" hidden>
+  <p id="summary" class="muted center"></p>
   <div id="result" aria-live="polite"></div>
-  <button id="draw" type="button" class="primary"></button>
-  <p id="count" class="muted"></p>
+  <button id="draw" type="button" class="primary big"></button>
 </main>
 
 <main id="editView" hidden>

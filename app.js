@@ -8,6 +8,9 @@ try { Object.assign(state, JSON.parse(localStorage.getItem(KEY))); } catch {}
 if (!CHAINS[state.chain]) state.chain = 'sushiro';
 let editingId = null;
 let lastId = null;
+let spinTimer = null; // 回転中だけ値が入る
+let shownRows = null; // 前回止まった [上, 当たり, 下]。次の回転はここから始める
+const SPIN_MS = 8000;
 
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -39,18 +42,21 @@ function chips(box, list, isOn, onClick) {
 
 function render() {
   chips($('chains'), Object.entries(CHAINS).map(([k, c]) => [k, c.name]), (k) => k === state.chain, (k) => {
-    state.chain = k; resetForm(); $('result').replaceChildren(); changed();
+    state.chain = k; resetForm(); shownRows = null; changed();
   });
   $('note').textContent = `${CHAINS[state.chain].note}（${MENU_DATE}時点の目安）`;
   chips($('cats'), CATEGORIES.map((c) => [c, c]), (c) => state.cats.includes(c), (c) => {
     state.cats = state.cats.includes(c) ? state.cats.filter((x) => x !== c) : [...state.cats, c]; changed();
   });
-  chips($('prices'), [0, 120, 150, 200, 300, 500].map((p) => [p, p ? `${p}円以下` : '指定なし']),
-    (p) => p === state.max, (p) => { state.max = p; changed(); });
+  chips($('prices'), [120, 150, 200, 300, 500].map((p) => [p, `${p}円以下`]),
+    (p) => p === state.max, (p) => { state.max = state.max === p ? 0 : p; changed(); });
   const n = pool().length;
   $('count').textContent = n ? `対象 ${n}品` : '条件に合うメニューがありません';
-  $('draw').disabled = !n;
-  $('draw').textContent = $('result').childElementCount ? 'もう一回' : '抽選する';
+  $('next').disabled = !n;
+  $('summary').textContent = [CHAINS[state.chain].name, state.cats.join('・') || 'すべてのカテゴリ',
+    state.max ? `${state.max}円以下` : '価格指定なし', `${n}品`].join(' ／ ');
+  $('draw').disabled = !n || spinTimer !== null;
+  $('draw').textContent = spinTimer !== null ? '抽選中…' : shownRows ? 'もう一回' : '抽選する';
   renderList();
 }
 
@@ -60,16 +66,64 @@ function draw() {
   let list = pool();
   // 引き直しで同じ品が続かないようにする
   if (list.length > 1) list = list.filter((i) => i.id !== lastId);
-  if (!list.length) return;
+  if (!list.length || spinTimer !== null) return;
   const item = list[Math.floor(Math.random() * list.length)];
   lastId = item.id;
-  const card = el('div', { className: 'card' });
-  card.append(
-    el('p', { className: 'muted', textContent: `${CHAINS[state.chain].name}・${item.cat}` }),
-    el('p', { className: 'name', textContent: item.name }),
-    el('p', { className: 'price', textContent: `${item.price}円` }));
-  $('result').replaceChildren(card);
+  const names = pool().map((i) => i.name);
+  const random = () => names[Math.floor(Math.random() * names.length)];
+  const rows = [random(), item.name, random()];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { showResult(rows); render(); return; }
+  spin(rows, random);
+}
+
+function makeReel(names) {
+  const reel = el('div', { className: 'reel' });
+  const track = el('div');
+  track.append(...names.map((name) => {
+    const p = el('p');
+    p.append(el('span', { textContent: name }));
+    return p;
+  }));
+  reel.append(track);
+  return reel;
+}
+
+// 当たりは先に決めてあり、リールは見せるだけ
+function spin(rows, random) {
+  // 前回止まった3品があれば、その並びのまま回り始める
+  const strip = [...(shownRows ?? [random(), random(), random()]), ...Array.from({ length: 67 }, random), ...rows];
+  const reel = makeReel(strip);
+  reel.setAttribute('aria-hidden', 'true');
+  $('result').replaceChildren(reel);
+  const track = reel.firstChild;
+  const end = `translateY(${-track.firstChild.offsetHeight * (strip.length - 3)}px)`;
+  track.animate([{ transform: 'translateY(0)' }, { transform: end }],
+    { duration: SPIN_MS, easing: 'cubic-bezier(.4,.1,.35,1)', fill: 'forwards' });
+  spinTimer = setTimeout(() => { spinTimer = null; showResult(rows); render(); }, SPIN_MS);
   render();
+}
+
+function stopSpin() {
+  if (spinTimer === null) return;
+  clearTimeout(spinTimer);
+  spinTimer = null;
+}
+
+// 回していないときのリール。前回の結果がなければ「？」を並べる
+function showIdle() {
+  if (shownRows) showResult(shownRows);
+  else $('result').replaceChildren(makeReel(['？', '？', '？']));
+}
+
+// 止まった位置と同じ3行を残し、中央を当たりとして強調する
+function showResult(rows) {
+  shownRows = rows;
+  const reel = makeReel(rows);
+  reel.classList.add('done');
+  const [above, , below] = reel.firstChild.children;
+  above.setAttribute('aria-hidden', 'true');
+  below.setAttribute('aria-hidden', 'true');
+  $('result').replaceChildren(reel);
 }
 
 function renderList() {
@@ -124,12 +178,21 @@ $('form').onsubmit = (e) => {
 $('cancel').onclick = resetForm;
 $('search').oninput = renderList;
 $('draw').onclick = draw;
-$('toggleView').onclick = () => {
-  const editing = $('editView').hidden;
-  $('editView').hidden = !editing;
-  $('drawView').hidden = editing;
-  $('toggleView').textContent = editing ? '抽選にもどる' : 'メニュー管理';
-};
+let view = 'cond'; // 'cond'(条件) | 'spin'(抽選) | 'edit'(メニュー管理)
+function showView(next) {
+  stopSpin();
+  view = next;
+  $('condView').hidden = view !== 'cond';
+  $('spinView').hidden = view !== 'spin';
+  $('editView').hidden = view !== 'edit';
+  $('shop').hidden = view === 'spin';
+  $('toggleView').textContent = view === 'cond' ? 'メニュー管理' : '条件にもどる';
+  if (view === 'spin') showIdle();
+  render();
+  scrollTo(0, 0);
+}
+$('toggleView').onclick = () => showView(view === 'cond' ? 'edit' : 'cond');
+$('next').onclick = () => showView('spin');
 
 render();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
