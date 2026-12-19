@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>すしくじ</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="すしくじ">
+<meta name="theme-color" content="#b3261e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><h1>すしくじ</h1><button id="toggleView" type="button">メニュー管理</button></header>
+<nav id="chains" class="chips"></nav>
+<p id="note" class="muted"></p>
+
+<main id="drawView">
+  <section><h2>カテゴリ（未選択はすべて）</h2><div id="cats" class="chips"></div></section>
+  <section><h2>価格の上限</h2><div id="prices" class="chips"></div></section>
+  <div id="result" aria-live="polite"></div>
+  <button id="draw" type="button" class="primary"></button>
+  <p id="count" class="muted"></p>
+</main>
+
+<main id="editView" hidden>
+  <form id="form">
+    <h2 id="formTitle">メニューを追加</h2>
+    <input id="fName" placeholder="品名" required maxlength="60">
+    <div class="row">
+      <select id="fCat"></select>
+      <input id="fPrice" type="number" inputmode="numeric" min="0" max="99999" placeholder="価格(円)" required>
+    </div>
+    <div class="row">
+      <button type="submit" class="primary" id="save">追加</button>
+      <button type="button" id="cancel" hidden>やめる</button>
+    </div>
+  </form>
+  <input id="search" type="search" placeholder="品名で検索">
+  <ul id="list"></ul>
+</main>
+
+<script src="menu.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
